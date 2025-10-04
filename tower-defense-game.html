@@ -70,17 +70,37 @@
             background: #95a5a6;
             color: #000;
         }
-        #normalTowerBtn {
+        #weakArcherBtn {
+            background: #7f8c8d;
+            color: #fff;
+        }
+        #normalArcherBtn {
             background: #3498db;
             color: #fff;
         }
-        #longRangeTowerBtn {
+        #strongArcherBtn {
             background: #9b59b6;
             color: #fff;
         }
-        #slowTowerBtn {
+        #penetrateBtn {
+            background: #e67e22;
+            color: #fff;
+        }
+        #slowAreaBtn {
             background: #1abc9c;
             color: #fff;
+        }
+        #dotBtn {
+            background: #e74c3c;
+            color: #fff;
+        }
+        #safeTargetBtn {
+            background: #f39c12;
+            color: #fff;
+        }
+        #buffBtn {
+            background: #f1c40f;
+            color: #000;
         }
         .selected {
             box-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
@@ -111,9 +131,14 @@
 
     <div id="controls">
         <button class="btn" id="wallBtn">壁を置く (5コイン)</button>
-        <button class="btn" id="normalTowerBtn">普通の弓兵 (15コイン)</button>
-        <button class="btn" id="longRangeTowerBtn">長射程弓兵 (15コイン)</button>
-        <button class="btn" id="slowTowerBtn">減速兵 (15コイン)</button>
+        <button class="btn" id="weakArcherBtn" style="display:none;">弱い弓兵 (5コイン)</button>
+        <button class="btn" id="normalArcherBtn" style="display:none;">普通の弓兵 (10コイン)</button>
+        <button class="btn" id="strongArcherBtn" style="display:none;">強い弓兵 (30コイン)</button>
+        <button class="btn" id="penetrateBtn" style="display:none;">貫通兵 (30コイン)</button>
+        <button class="btn" id="slowAreaBtn" style="display:none;">範囲減速兵 (20コイン)</button>
+        <button class="btn" id="dotBtn" style="display:none;">継続ダメージ兵 (35コイン)</button>
+        <button class="btn" id="safeTargetBtn" style="display:none;">安全狙い兵 (10コイン)</button>
+        <button class="btn" id="buffBtn" style="display:none;">バフタワー (30コイン)</button>
         <button class="btn" id="skipBtn" style="background: #e67e22; color: #fff;">準備時間をスキップ</button>
     </div>
 
@@ -131,7 +156,7 @@
         // ゲーム状態
         let gameState = {
             life: 10,
-            coins: 40,
+            coins: 30,
             currentWave: 0,
             prepTimeRemaining: PREP_TIME,
             isPreparing: true,
@@ -144,7 +169,11 @@
             enemyBase: null,
             selectedTool: null,
             gameOver: false,
-            gameClear: false
+            gameClear: false,
+            availableTowers: [], // 利用可能なタワーのリスト
+            allTowerTypes: ['weakArcher', 'normalArcher', 'strongArcher', 'penetrate', 'slowArea', 'dot', 'safeTarget', 'buff'],
+            availableEnemies: ['walker'], // 利用可能な敵のリスト
+            allEnemyTypes: ['walker', 'runner', 'big', 'safe', 'wallIgnore', 'splitter']
         };
 
         // マップ生成
@@ -240,7 +269,7 @@
         }
 
         // パスファインディング (A*)
-        function findPath(start, goal, avoidTowers = false) {
+        function findPath(start, goal, avoidTowers = false, ignoreWalls = false) {
             const openSet = [{...start, g: 0, h: 0, f: 0, parent: null}];
             const closedSet = new Set();
 
@@ -270,7 +299,7 @@
                     if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) continue;
                     if (gameState.map[ny][nx] === 0) continue;
                     if (closedSet.has(`${nx},${ny}`)) continue;
-                    if (gameState.walls.some(w => w.x === nx && w.y === ny)) continue;
+                    if (!ignoreWalls && gameState.walls.some(w => w.x === nx && w.y === ny)) continue;
 
                     let additionalCost = 0;
                     if (avoidTowers) {
@@ -304,7 +333,7 @@
         // 敵クラス
         class Enemy {
             constructor(type) {
-                this.type = type; // 'normal', 'safe', 'tough'
+                this.type = type;
                 this.x = gameState.enemyBase.x;
                 this.y = gameState.enemyBase.y;
                 this.progress = 0;
@@ -312,26 +341,52 @@
                 this.pathIndex = 0;
                 this.slowEffect = 1.0;
 
-                const waveBonus = (gameState.currentWave - 1) * 2;
+                const waveBonus = (gameState.currentWave - 1) * 5;
 
                 switch(type) {
-                    case 'normal':
-                        this.hp = 10 + waveBonus;
-                        this.maxHp = 10 + waveBonus;
+                    case 'walker':
+                        this.hp = (5 + waveBonus) * 2;
+                        this.maxHp = (5 + waveBonus) * 2;
                         this.speed = 1;
                         this.color = '#e74c3c';
+                        this.size = 1;
+                        break;
+                    case 'runner':
+                        this.hp = (3 + waveBonus) * 2;
+                        this.maxHp = (3 + waveBonus) * 2;
+                        this.speed = 2;
+                        this.color = '#3498db';
+                        this.size = 1;
+                        break;
+                    case 'big':
+                        this.hp = (15 + waveBonus) * 2;
+                        this.maxHp = (15 + waveBonus) * 2;
+                        this.speed = 0.5;
+                        this.color = '#8e44ad';
+                        this.size = 2;
                         break;
                     case 'safe':
-                        this.hp = 5 + waveBonus;
-                        this.maxHp = 5 + waveBonus;
-                        this.speed = 1;
+                        this.hp = (4 + waveBonus) * 2;
+                        this.maxHp = (4 + waveBonus) * 2;
+                        this.speed = 0.7;
                         this.color = '#f39c12';
+                        this.size = 1;
                         break;
-                    case 'tough':
-                        this.hp = 25 + waveBonus;
-                        this.maxHp = 25 + waveBonus;
-                        this.speed = 0.75;
-                        this.color = '#8e44ad';
+                    case 'wallIgnore':
+                        this.hp = (5 + waveBonus) * 2;
+                        this.maxHp = (5 + waveBonus) * 2;
+                        this.speed = 1;
+                        this.color = '#95a5a6';
+                        this.size = 1;
+                        this.ignoreWalls = true;
+                        break;
+                    case 'splitter':
+                        this.hp = (10 + waveBonus) * 2;
+                        this.maxHp = (10 + waveBonus) * 2;
+                        this.speed = 1;
+                        this.color = '#e67e22';
+                        this.size = 1;
+                        this.splits = true;
                         break;
                 }
 
@@ -340,10 +395,12 @@
 
             updatePath() {
                 const avoidTowers = this.type === 'safe';
+                const ignoreWalls = this.ignoreWalls || false;
                 this.path = findPath(
                     {x: Math.floor(this.x), y: Math.floor(this.y)},
                     gameState.playerBase,
-                    avoidTowers
+                    avoidTowers,
+                    ignoreWalls
                 );
                 this.pathIndex = 0;
             }
@@ -379,6 +436,24 @@
                 // 減速効果を徐々に回復
                 this.slowEffect = Math.min(1.0, this.slowEffect + deltaTime * 0.5);
 
+                // 継続ダメージ処理
+                if (this.dotEffects) {
+                    for (let i = this.dotEffects.length - 1; i >= 0; i--) {
+                        const dot = this.dotEffects[i];
+                        dot.elapsed += deltaTime;
+
+                        // 1秒ごとにダメージ
+                        if (Math.floor(dot.elapsed) > Math.floor(dot.elapsed - deltaTime)) {
+                            this.hp -= dot.damage;
+                        }
+
+                        // 継続時間終了
+                        if (dot.elapsed >= dot.duration) {
+                            this.dotEffects.splice(i, 1);
+                        }
+                    }
+                }
+
                 return 'moving';
             }
 
@@ -402,21 +477,22 @@
                 const x = (currentCell.x + (nextCell.x - currentCell.x) * this.progress) * CELL_SIZE + CELL_SIZE / 2;
                 const y = (currentCell.y + (nextCell.y - currentCell.y) * this.progress) * CELL_SIZE + CELL_SIZE / 2;
 
-                // 敵の円
+                // 敵の円（サイズを考慮）
+                const radius = CELL_SIZE * 0.3 * this.size;
                 ctx.fillStyle = this.color;
                 ctx.beginPath();
-                ctx.arc(x, y, CELL_SIZE * 0.3, 0, Math.PI * 2);
+                ctx.arc(x, y, radius, 0, Math.PI * 2);
                 ctx.fill();
 
                 // HPバー
-                const barWidth = CELL_SIZE * 0.5;
+                const barWidth = CELL_SIZE * 0.5 * this.size;
                 const barHeight = 4;
                 const hpRatio = this.hp / this.maxHp;
 
                 ctx.fillStyle = '#000';
-                ctx.fillRect(x - barWidth / 2, y - CELL_SIZE * 0.4, barWidth, barHeight);
+                ctx.fillRect(x - barWidth / 2, y - radius - 10, barWidth, barHeight);
                 ctx.fillStyle = '#2ecc71';
-                ctx.fillRect(x - barWidth / 2, y - CELL_SIZE * 0.4, barWidth * hpRatio, barHeight);
+                ctx.fillRect(x - barWidth / 2, y - radius - 10, barWidth * hpRatio, barHeight);
             }
         }
 
@@ -430,20 +506,59 @@
                 this.attackCooldown = 0.5; // 0.5秒ごとに攻撃
 
                 switch(type) {
-                    case 'normal':
-                        this.damage = 4;
+                    case 'weakArcher':
+                        this.damage = 1;
+                        this.range = 1;
+                        this.color = '#7f8c8d';
+                        this.cost = 5;
+                        break;
+                    case 'normalArcher':
+                        this.damage = 3;
                         this.range = 2;
                         this.color = '#3498db';
+                        this.cost = 10;
                         break;
-                    case 'longRange':
-                        this.damage = 2;
-                        this.range = 4;
+                    case 'strongArcher':
+                        this.damage = 5;
+                        this.range = 3;
                         this.color = '#9b59b6';
+                        this.cost = 30;
                         break;
-                    case 'slow':
+                    case 'penetrate':
+                        this.damage = 3;
+                        this.range = 3;
+                        this.color = '#e67e22';
+                        this.cost = 30;
+                        this.penetrate = true;
+                        break;
+                    case 'slowArea':
                         this.damage = 0;
-                        this.range = 2;
+                        this.range = 4;
                         this.color = '#1abc9c';
+                        this.cost = 20;
+                        this.slowArea = true;
+                        break;
+                    case 'dot':
+                        this.damage = 2;
+                        this.range = 2;
+                        this.color = '#e74c3c';
+                        this.cost = 35;
+                        this.dotDamage = 2;
+                        this.dotDuration = 3;
+                        break;
+                    case 'safeTarget':
+                        this.damage = 4;
+                        this.range = 2;
+                        this.color = '#f39c12';
+                        this.cost = 10;
+                        this.safeOnly = true;
+                        break;
+                    case 'buff':
+                        this.damage = 0;
+                        this.range = 1;
+                        this.color = '#f1c40f';
+                        this.cost = 30;
+                        this.buff = true;
                         break;
                 }
             }
@@ -451,18 +566,33 @@
             update(deltaTime, enemies) {
                 this.lastAttackTime += deltaTime;
 
+                // バフタワーは範囲内の敵を減速させる
+                if (this.slowArea) {
+                    for (const enemy of enemies) {
+                        const dist = Math.sqrt(
+                            Math.pow(enemy.x - this.x, 2) +
+                            Math.pow(enemy.y - this.y, 2)
+                        );
+                        if (dist <= this.range) {
+                            enemy.applySlow(0.5);
+                        }
+                    }
+                }
+
                 if (this.lastAttackTime >= this.attackCooldown) {
-                    const target = this.findTarget(enemies);
-                    if (target) {
-                        this.attack(target);
-                        this.lastAttackTime = 0;
+                    if (!this.buff && !this.slowArea) {
+                        const targets = this.findTarget(enemies);
+                        if (targets && targets.length > 0) {
+                            this.attack(targets);
+                            this.lastAttackTime = 0;
+                        }
                     }
                 }
             }
 
             findTarget(enemies) {
-                let closest = null;
-                let minDist = Infinity;
+                const targets = [];
+                const effectiveRange = this.getEffectiveRange();
 
                 for (const enemy of enemies) {
                     const dist = Math.sqrt(
@@ -470,44 +600,89 @@
                         Math.pow(enemy.y - this.y, 2)
                     );
 
-                    if (dist <= this.range && dist < minDist) {
-                        minDist = dist;
-                        closest = enemy;
+                    if (dist <= effectiveRange) {
+                        // 安全狙い兵は安全ルートの敵のみ攻撃
+                        if (this.safeOnly && enemy.type !== 'safe') {
+                            continue;
+                        }
+                        targets.push({enemy, dist});
                     }
                 }
 
-                return closest;
+                if (targets.length === 0) return null;
+
+                // 貫通弾は範囲内の全敵、それ以外は最も近い敵
+                if (this.penetrate) {
+                    return targets.map(t => t.enemy);
+                } else {
+                    targets.sort((a, b) => a.dist - b.dist);
+                    return [targets[0].enemy];
+                }
             }
 
-            attack(enemy) {
-                if (this.type === 'slow') {
-                    enemy.applySlow(0.5);
-                } else {
-                    const killed = enemy.takeDamage(this.damage);
-                    if (killed) {
-                        gameState.coins += 2;
-                    }
-                }
+            attack(targets) {
+                const effectiveDamage = this.getEffectiveDamage();
 
-                // 発射エフェクト
-                gameState.projectiles.push({
-                    x: this.x * CELL_SIZE + CELL_SIZE / 2,
-                    y: this.y * CELL_SIZE + CELL_SIZE / 2,
-                    targetX: enemy.x * CELL_SIZE + CELL_SIZE / 2,
-                    targetY: enemy.y * CELL_SIZE + CELL_SIZE / 2,
-                    progress: 0,
-                    color: this.color
-                });
+                for (const enemy of targets) {
+                    // ダメージ適用
+                    if (effectiveDamage > 0) {
+                        const killed = enemy.takeDamage(effectiveDamage);
+                        if (killed) {
+                            gameState.coins += 2;
+                        }
+                    }
+
+                    // 継続ダメージ適用
+                    if (this.dotDamage) {
+                        if (!enemy.dotEffects) enemy.dotEffects = [];
+                        const effectiveDotDamage = this.dotDamage * (effectiveDamage / this.damage);
+                        enemy.dotEffects.push({
+                            damage: effectiveDotDamage,
+                            duration: this.dotDuration,
+                            elapsed: 0
+                        });
+                    }
+
+                    // 発射エフェクト
+                    gameState.projectiles.push({
+                        x: this.x * CELL_SIZE + CELL_SIZE / 2,
+                        y: this.y * CELL_SIZE + CELL_SIZE / 2,
+                        targetX: enemy.x * CELL_SIZE + CELL_SIZE / 2,
+                        targetY: enemy.y * CELL_SIZE + CELL_SIZE / 2,
+                        progress: 0,
+                        color: this.color
+                    });
+
+                    if (!this.penetrate) break;
+                }
             }
 
             draw() {
                 const x = this.x * CELL_SIZE + CELL_SIZE / 2;
                 const y = this.y * CELL_SIZE + CELL_SIZE / 2;
 
+                // バフ効果の取得
+                let damageMultiplier = 1;
+                let rangeMultiplier = 1;
+                if (!this.buff) {
+                    for (const tower of gameState.towers) {
+                        if (tower.buff) {
+                            const dist = Math.sqrt(
+                                Math.pow(this.x - tower.x, 2) +
+                                Math.pow(this.y - tower.y, 2)
+                            );
+                            if (dist <= tower.range && dist > 0) {
+                                damageMultiplier = 1.3;
+                                rangeMultiplier = 1.3;
+                            }
+                        }
+                    }
+                }
+
                 // 射程範囲
                 ctx.fillStyle = this.color + '20';
                 ctx.beginPath();
-                ctx.arc(x, y, this.range * CELL_SIZE, 0, Math.PI * 2);
+                ctx.arc(x, y, this.range * CELL_SIZE * rangeMultiplier, 0, Math.PI * 2);
                 ctx.fill();
 
                 // タワー本体
@@ -520,13 +695,60 @@
                 );
 
                 // タイプ表示
-                ctx.fillStyle = '#fff';
+                ctx.fillStyle = this.type === 'buff' ? '#000' : '#fff';
                 ctx.font = '12px Arial';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                const label = this.type === 'normal' ? '弓' :
-                             this.type === 'longRange' ? '長' : '減';
+                const label = this.type === 'weakArcher' ? '弱' :
+                             this.type === 'normalArcher' ? '普' :
+                             this.type === 'strongArcher' ? '強' :
+                             this.type === 'penetrate' ? '貫' :
+                             this.type === 'slowArea' ? '減' :
+                             this.type === 'dot' ? '毒' :
+                             this.type === 'safeTarget' ? '安' : 'B';
                 ctx.fillText(label, x, y);
+
+                // バフ効果表示
+                if (damageMultiplier > 1) {
+                    ctx.fillStyle = '#f1c40f';
+                    ctx.font = 'bold 10px Arial';
+                    ctx.fillText('x1.3', x, y - 15);
+                }
+            }
+
+            // バフ効果を考慮したダメージと射程を取得
+            getEffectiveDamage() {
+                let multiplier = 1;
+                for (const tower of gameState.towers) {
+                    if (tower.buff) {
+                        const dist = Math.sqrt(
+                            Math.pow(this.x - tower.x, 2) +
+                            Math.pow(this.y - tower.y, 2)
+                        );
+                        if (dist <= tower.range && dist > 0) {
+                            multiplier = 1.3;
+                            break;
+                        }
+                    }
+                }
+                return this.damage * multiplier;
+            }
+
+            getEffectiveRange() {
+                let multiplier = 1;
+                for (const tower of gameState.towers) {
+                    if (tower.buff) {
+                        const dist = Math.sqrt(
+                            Math.pow(this.x - tower.x, 2) +
+                            Math.pow(this.y - tower.y, 2)
+                        );
+                        if (dist <= tower.range && dist > 0) {
+                            multiplier = 1.3;
+                            break;
+                        }
+                    }
+                }
+                return this.range * multiplier;
             }
         }
 
@@ -535,25 +757,34 @@
             gameState.currentWave++;
             gameState.isPreparing = false;
 
-            let enemyCount, normalCount, safeCount, toughCount;
-
-            if (gameState.currentWave === 1) {
-                enemyCount = 5;
-                normalCount = 5;
-                safeCount = 0;
-                toughCount = 0;
-            } else {
-                enemyCount = 5 + (gameState.currentWave - 1) * 10;
-                const ratio = enemyCount / 10;
-                normalCount = Math.floor(ratio * 2);
-                safeCount = Math.floor(ratio * 4);
-                toughCount = Math.floor(ratio * 4);
+            // ウェーブ開始時に新しい敵タイプをアンロック
+            if (gameState.currentWave > 1 && gameState.availableEnemies.length < gameState.allEnemyTypes.length) {
+                const remaining = gameState.allEnemyTypes.filter(t => !gameState.availableEnemies.includes(t));
+                if (remaining.length > 0) {
+                    // 最終ウェーブは2種類追加、それ以外は1種類
+                    const unlockCount = (gameState.currentWave === 5) ? 2 : 1;
+                    for (let i = 0; i < unlockCount && gameState.availableEnemies.length < gameState.allEnemyTypes.length; i++) {
+                        const nextEnemy = gameState.allEnemyTypes[gameState.availableEnemies.length];
+                        gameState.availableEnemies.push(nextEnemy);
+                    }
+                }
             }
 
+            // 敵の数を計算
+            const enemyCount = 5 + (gameState.currentWave - 1) * 5;
+
+            // 利用可能な敵タイプから均等に生成
             const enemies = [];
-            for (let i = 0; i < normalCount; i++) enemies.push('normal');
-            for (let i = 0; i < safeCount; i++) enemies.push('safe');
-            for (let i = 0; i < toughCount; i++) enemies.push('tough');
+            const typeCounts = {};
+            for (const type of gameState.availableEnemies) {
+                typeCounts[type] = 0;
+            }
+
+            for (let i = 0; i < enemyCount; i++) {
+                const type = gameState.availableEnemies[i % gameState.availableEnemies.length];
+                enemies.push(type);
+                typeCounts[type]++;
+            }
 
             // シャッフル
             for (let i = enemies.length - 1; i > 0; i--) {
@@ -754,6 +985,19 @@
                             document.getElementById('message').textContent = 'ゲームオーバー!';
                         }
                     } else if (enemy.hp <= 0) {
+                        // 分裂する敵の処理
+                        if (enemy.splits) {
+                            // 2体の通常敵を生成
+                            for (let j = 0; j < 2; j++) {
+                                const newEnemy = new Enemy('walker');
+                                newEnemy.x = enemy.x;
+                                newEnemy.y = enemy.y;
+                                newEnemy.progress = enemy.progress;
+                                newEnemy.pathIndex = enemy.pathIndex;
+                                newEnemy.path = enemy.path;
+                                gameState.enemies.push(newEnemy);
+                            }
+                        }
                         gameState.enemies.splice(i, 1);
                     }
                 }
@@ -773,6 +1017,8 @@
                         document.getElementById('message').className = 'game-clear';
                         document.getElementById('message').textContent = 'ゲームクリア!';
                     } else {
+                        // ウェーブクリア時に新しいタワーをアンロック
+                        unlockNewTower();
                         gameState.isPreparing = true;
                         gameState.prepTimeRemaining = PREP_TIME;
                     }
@@ -838,15 +1084,23 @@
                         enemy.updatePath();
                     }
                 }
-            } else if (gameState.selectedTool === 'normalTower' ||
-                       gameState.selectedTool === 'longRangeTower' ||
-                       gameState.selectedTool === 'slowTower') {
+            } else if (gameState.availableTowers.includes(gameState.selectedTool)) {
+                // 選択されたタワーのコストを取得
+                const towerCosts = {
+                    'weakArcher': 5,
+                    'normalArcher': 10,
+                    'strongArcher': 30,
+                    'penetrate': 30,
+                    'slowArea': 20,
+                    'dot': 35,
+                    'safeTarget': 10,
+                    'buff': 30
+                };
 
-                if (gameState.coins >= 15) {
-                    const type = gameState.selectedTool === 'normalTower' ? 'normal' :
-                                gameState.selectedTool === 'longRangeTower' ? 'longRange' : 'slow';
-                    gameState.towers.push(new Tower(x, y, type));
-                    gameState.coins -= 15;
+                const cost = towerCosts[gameState.selectedTool];
+                if (gameState.coins >= cost) {
+                    gameState.towers.push(new Tower(x, y, gameState.selectedTool));
+                    gameState.coins -= cost;
                 }
             }
         });
@@ -857,18 +1111,43 @@
             updateButtons();
         });
 
-        document.getElementById('normalTowerBtn').addEventListener('click', () => {
-            gameState.selectedTool = gameState.selectedTool === 'normalTower' ? null : 'normalTower';
+        document.getElementById('weakArcherBtn').addEventListener('click', () => {
+            gameState.selectedTool = gameState.selectedTool === 'weakArcher' ? null : 'weakArcher';
             updateButtons();
         });
 
-        document.getElementById('longRangeTowerBtn').addEventListener('click', () => {
-            gameState.selectedTool = gameState.selectedTool === 'longRangeTower' ? null : 'longRangeTower';
+        document.getElementById('normalArcherBtn').addEventListener('click', () => {
+            gameState.selectedTool = gameState.selectedTool === 'normalArcher' ? null : 'normalArcher';
             updateButtons();
         });
 
-        document.getElementById('slowTowerBtn').addEventListener('click', () => {
-            gameState.selectedTool = gameState.selectedTool === 'slowTower' ? null : 'slowTower';
+        document.getElementById('strongArcherBtn').addEventListener('click', () => {
+            gameState.selectedTool = gameState.selectedTool === 'strongArcher' ? null : 'strongArcher';
+            updateButtons();
+        });
+
+        document.getElementById('penetrateBtn').addEventListener('click', () => {
+            gameState.selectedTool = gameState.selectedTool === 'penetrate' ? null : 'penetrate';
+            updateButtons();
+        });
+
+        document.getElementById('slowAreaBtn').addEventListener('click', () => {
+            gameState.selectedTool = gameState.selectedTool === 'slowArea' ? null : 'slowArea';
+            updateButtons();
+        });
+
+        document.getElementById('dotBtn').addEventListener('click', () => {
+            gameState.selectedTool = gameState.selectedTool === 'dot' ? null : 'dot';
+            updateButtons();
+        });
+
+        document.getElementById('safeTargetBtn').addEventListener('click', () => {
+            gameState.selectedTool = gameState.selectedTool === 'safeTarget' ? null : 'safeTarget';
+            updateButtons();
+        });
+
+        document.getElementById('buffBtn').addEventListener('click', () => {
+            gameState.selectedTool = gameState.selectedTool === 'buff' ? null : 'buff';
             updateButtons();
         });
 
@@ -890,12 +1169,56 @@
 
             if (gameState.selectedTool === 'wall') {
                 document.getElementById('wallBtn').classList.add('selected');
-            } else if (gameState.selectedTool === 'normalTower') {
-                document.getElementById('normalTowerBtn').classList.add('selected');
-            } else if (gameState.selectedTool === 'longRangeTower') {
-                document.getElementById('longRangeTowerBtn').classList.add('selected');
-            } else if (gameState.selectedTool === 'slowTower') {
-                document.getElementById('slowTowerBtn').classList.add('selected');
+            } else if (gameState.selectedTool === 'weakArcher') {
+                document.getElementById('weakArcherBtn').classList.add('selected');
+            } else if (gameState.selectedTool === 'normalArcher') {
+                document.getElementById('normalArcherBtn').classList.add('selected');
+            } else if (gameState.selectedTool === 'strongArcher') {
+                document.getElementById('strongArcherBtn').classList.add('selected');
+            } else if (gameState.selectedTool === 'penetrate') {
+                document.getElementById('penetrateBtn').classList.add('selected');
+            } else if (gameState.selectedTool === 'slowArea') {
+                document.getElementById('slowAreaBtn').classList.add('selected');
+            } else if (gameState.selectedTool === 'dot') {
+                document.getElementById('dotBtn').classList.add('selected');
+            } else if (gameState.selectedTool === 'safeTarget') {
+                document.getElementById('safeTargetBtn').classList.add('selected');
+            } else if (gameState.selectedTool === 'buff') {
+                document.getElementById('buffBtn').classList.add('selected');
+            }
+        }
+
+        // ランダムにタワーを選択
+        function selectRandomTowers(count) {
+            const shuffled = [...gameState.allTowerTypes].sort(() => Math.random() - 0.5);
+            gameState.availableTowers = shuffled.slice(0, count);
+            updateAvailableTowerButtons();
+        }
+
+        // 利用可能なタワーのボタンを更新
+        function updateAvailableTowerButtons() {
+            // 全てのタワーボタンを非表示
+            const towerButtons = ['weakArcherBtn', 'normalArcherBtn', 'strongArcherBtn',
+                                  'penetrateBtn', 'slowAreaBtn', 'dotBtn', 'safeTargetBtn', 'buffBtn'];
+
+            for (const btnId of towerButtons) {
+                document.getElementById(btnId).style.display = 'none';
+            }
+
+            // 利用可能なタワーのボタンを表示
+            for (const towerType of gameState.availableTowers) {
+                const btnId = towerType + 'Btn';
+                document.getElementById(btnId).style.display = 'inline-block';
+            }
+        }
+
+        // 新しいタワーをアンロック
+        function unlockNewTower() {
+            const remaining = gameState.allTowerTypes.filter(t => !gameState.availableTowers.includes(t));
+            if (remaining.length > 0) {
+                const newTower = remaining[Math.floor(Math.random() * remaining.length)];
+                gameState.availableTowers.push(newTower);
+                updateAvailableTowerButtons();
             }
         }
 
@@ -909,6 +1232,9 @@
                 init();
                 return;
             }
+
+            // 初期は3種類のタワーをランダムに選択
+            selectRandomTowers(3);
 
             lastTime = Date.now();
             gameLoop();
